@@ -1,0 +1,107 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-iqm}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-iqm_local_only}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - iqm_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-iqm_rag}
+      POSTGRES_USER: ${POSTGRES_USER:-iqm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-iqm_local_only}
+    ports:
+      - "5432:5432"
+    volumes:
+      - iqm_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment: &app_environment
+      DATABASE_URL: postgresql://${POSTGRES_USER:-iqm}:${POSTGRES_PASSWORD:-iqm_local_only}@postgres:5432/${POSTGRES_DB:-iqm_rag}
+      CELERY_BROKER_URL: amqp://${RABBITMQ_USER:-iqm}:${RABBITMQ_PASSWORD:-iqm_local_only}@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: db+postgresql+psycopg://${POSTGRES_USER:-iqm}:${POSTGRES_PASSWORD:-iqm_local_only}@postgres:5432/${POSTGRES_DB:-iqm_rag}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      INGEST_API_TOKEN: ${INGEST_API_TOKEN:-}
+      DATA_DIR: /app/data
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+      EMBEDDING_DEVICE: ${EMBEDDING_DEVICE:-cpu}
+      RETRIEVAL_K: ${RETRIEVAL_K:-5}
+      MAX_COSINE_DISTANCE: ${MAX_COSINE_DISTANCE:-0.62}
+      CHUNK_SIZE: ${CHUNK_SIZE:-800}
+      CHUNK_OVERLAP: ${CHUNK_OVERLAP:-120}
+      SCRAPER_USER_AGENT: ${SCRAPER_USER_AGENT:-IQMHelpCenterRAG/1.0 (educational use)}
+      SCRAPER_MIN_DELAY_SECONDS: ${SCRAPER_MIN_DELAY_SECONDS:-1.0}
+      TRACE_LOG_PATH: /app/logs/rag_traces.jsonl
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-iqm-help-center-rag}
+      LANGSMITH_ENDPOINT: ${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command:
+      [
+        "celery",
+        "-A",
+        "app.celery_app.celery_app",
+        "worker",
+        "--loglevel=INFO",
+        "--pool=solo",
+      ]
+    environment: *app_environment
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  iqm_pgdata:
+  iqm_rabbitmq_data:

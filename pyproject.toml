@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "iqm-help-center-rag"
+version = "0.1.0"
+description = "A citation-grounded IQM Help Center chatbot using Groq and PostgreSQL pgvector."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "beautifulsoup4>=4.12,<5",
+    "celery>=5.4,<6",
+    "fastapi>=0.115,<1",
+    "groq>=0.13,<1",
+    "langchain-core>=0.3,<2",
+    "langchain-groq>=0.2,<1",
+    "langchain-huggingface>=0.1,<2",
+    "langchain-text-splitters>=0.3,<2",
+    "langsmith>=0.2,<1",
+    "pgvector>=0.3,<1",
+    "psycopg[binary]>=3.2,<4",
+    "python-dotenv>=1.0,<2",
+    "requests>=2.32,<3",
+    "sentence-transformers>=3.3,<6",
+    "sqlalchemy>=2.0,<3",
+    "uvicorn[standard]>=0.32,<1",
+]
+
+[project.optional-dependencies]
+dev = ["httpx>=0.28,<1", "pytest>=8.3,<9", "ruff>=0.8,<1"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
