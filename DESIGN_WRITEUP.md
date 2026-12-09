@@ -28,29 +28,6 @@ durable task results. LangSmith is opt-in because it receives user questions,
 retrieved context, prompts, and model output. A local JSONL trace also records
 retrieved chunks, prompt, response, latency, and token usage.
 
-## What failed and what changed
-
-During local Docker bring-up, the API's host port was already occupied, so the
-port mapping had to be changed. The worker initially retried a refused RabbitMQ
-connection until the broker was ready; Compose health checks now gate service
-startup. The first chat attempt also exposed a pgvector parameter-type mismatch
-(Python float arrays were not pgvector values); query and insert embeddings are
-now explicitly adapted as vectors.
-
-Early responses sometimes included unrelated article URLs, including on fallback
-answers. Retrieval originally appended every retrieved article URL regardless of
-whether the answer was supported. The response now emits at most the top-ranked
-URL and suppresses citations for fallback answers. Repeated embedding weight
-loads were avoided with a process cache, but the project owner requested loading
-the model for every query; the cache was therefore removed. This avoids keeping
-the model resident but increases per-question latency. Model files remain in the
-local Hugging Face cache.
-
-Standalone questions were also contaminated by earlier chat turns: retrieval
-combined the new query with unrelated questions and fallback responses. Retrieval
-now uses the current question directly unless it looks like a follow-up, and
-fallback replies are not retained in conversation history.
-
 ## Evaluation and next steps
 
 `evals/questions.jsonl` contains 15 question/reference-answer/source triples
